@@ -20,8 +20,12 @@ ROWS_A_MESSAGE, NAME_MOST = 12, 32
 OUT, RING, LIVE, HELD, END = 'out', 'ring', 'live', 'held', 'end'
 # Why a call ended (the op's `w`).
 DECLINED, BUSY, MISSED, NO_ANSWER, GONE, QUIET, HUNG_UP = 'declined', 'busy', 'missed', 'no_answer', 'gone', 'quiet', 'hung_up'
-# Events into Home Assistant, once per call.
+# Events into Home Assistant. A call that started ends with exactly one of: ENDED (it was answered), MISSED (nobody
+# answered: no answer in time, called off by the caller, or a screen went away while it rang) or DECLINED, so an
+# automation that follows a screen's calls always sees it end. MISSED carries `why` (no_answer, cancelled, gone).
 STARTED, ANSWERED, MISSED_EVENT, ENDED = 'esp_screens_call_started', 'esp_screens_call_answered', 'esp_screens_call_missed', 'esp_screens_call_ended'
+DECLINED_EVENT = 'esp_screens_call_declined'
+CANCELLED = 'cancelled'
 # A screen in the list (`contacts`): what it can be called for now.
 FREE, IN_CALL, DND, OFFLINE = 'free', 'busy', 'quiet', 'offline'
 
@@ -112,7 +116,7 @@ class Calls:
             return self.gone_for(key, node)
         if call.callee != node or call.answered is not None:
             return []
-        return self._close(call, DECLINED, DECLINED, now)
+        return self._close(call, DECLINED, DECLINED, now) + [self._event(DECLINED_EVENT, call)]
 
     def hang_up(self, key, node, now):
         """`end`, or `cancel` by the caller while it rings: the other end is told."""
@@ -124,7 +128,7 @@ class Calls:
         if call.answered is None:
             # Called off before an answer: for the one who was rung, a missed call.
             self._note_missed(call, now)
-            return self._close(call, HUNG_UP, MISSED, now)
+            return self._close(call, HUNG_UP, MISSED, now) + [self._event(MISSED_EVENT, call, why=CANCELLED)]
         return self._close(call, HUNG_UP, HUNG_UP, now)
 
     def gone(self, node, now):
@@ -134,7 +138,10 @@ class Calls:
             return []
         if call.answered is None and node == call.caller:
             self._note_missed(call, now)
-        return self._close(call, GONE, GONE, now)
+        out = self._close(call, GONE, GONE, now)
+        if call.answered is None:
+            out.append(self._event(MISSED_EVENT, call, why=GONE))
+        return out
 
     def _note_missed(self, call, now):
         self.missed[call.callee] = {'from': call.caller, 'at': now, 'video': call.video}
@@ -146,7 +153,7 @@ class Calls:
             if call.answered is None and now - call.at >= RING_SECONDS:
                 self._note_missed(call, now)
                 out += self._close(call, NO_ANSWER, MISSED, now)
-                out.append(self._event(MISSED_EVENT, call))
+                out.append(self._event(MISSED_EVENT, call, why=NO_ANSWER))
         return out
 
     def door(self, node, ringing):

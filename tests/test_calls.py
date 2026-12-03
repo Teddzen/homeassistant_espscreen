@@ -42,7 +42,7 @@ def test_only_the_one_rung_answers_or_declines():
     assert c.answer('k1', 'a', 1) == [] and c.decline('k1', 'a', 1) == []
     out = c.decline('k1', 'b', 2)
     assert states(out) == [('a', calls.END, calls.DECLINED), ('b', calls.END, calls.DECLINED)]
-    assert events(out) == []
+    assert events(out) == [calls.DECLINED_EVENT]
 
 
 def test_busy_quiet_and_gone_leave_no_call():
@@ -68,6 +68,7 @@ def test_a_ring_nobody_answers_is_missed_after_its_time():
     out = c.tick(calls.RING_SECONDS)
     assert states(out) == [('a', calls.END, calls.NO_ANSWER), ('b', calls.END, calls.MISSED)]
     assert events(out) == [calls.MISSED_EVENT]
+    assert [each.data['why'] for each in out if isinstance(each, calls.Fire)] == [calls.NO_ANSWER]
     assert c.missed['b']['from'] == 'a'
 
 
@@ -76,7 +77,31 @@ def test_called_off_while_it_rings_is_missed_at_the_other_end():
     c.dial('a', 'b', True, 0)
     out = c.hang_up('k1', 'a', 5)
     assert states(out) == [('a', calls.END, calls.HUNG_UP), ('b', calls.END, calls.MISSED)]
+    assert events(out) == [calls.MISSED_EVENT]
+    assert [each.data['why'] for each in out if isinstance(each, calls.Fire)] == [calls.CANCELLED]
     assert c.missed['b']['from'] == 'a'
+
+
+def test_every_call_that_started_ends_with_one_event():
+    """An automation that follows a screen's calls (a sensor idle, ringing, in a call) always sees each call end."""
+    closing = {calls.ENDED, calls.MISSED_EVENT, calls.DECLINED_EVENT}
+    endings = [
+        lambda c: c.decline('k1', 'b', 3),
+        lambda c: c.hang_up('k1', 'a', 3),
+        lambda c: c.tick(calls.RING_SECONDS),
+        lambda c: c.gone('a', 3),
+        lambda c: c.gone('b', 3),
+        lambda c: c.answer('k1', 'b', 2) + c.hang_up('k1', 'b', 9),
+        lambda c: c.answer('k1', 'b', 2) + c.gone('a', 9),
+    ]
+    for end in endings:
+        c = machine()
+        assert events(c.dial('a', 'b', True, 0)) == [calls.STARTED]
+        out = end(c)
+        assert len([e for e in events(out) if e in closing]) == 1, events(out)
+        assert c.of('a') is None and c.of('b') is None
+        fired = [each for each in out if isinstance(each, calls.Fire) and each.event in closing][0]
+        assert fired.data['key'] == 'k1' and fired.data['from'] == 'a' and fired.data['to'] == 'b'
 
 
 def test_a_screen_that_goes_away_ends_the_call_for_the_other():

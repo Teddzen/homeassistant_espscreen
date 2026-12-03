@@ -71,8 +71,11 @@ The add-on holds every call (`calls.py`, pure and tested without Home Assistant)
 is missed after 45 s, both ends gone, a doorbell's ring goes first (the call is held and comes back). A screen says what a finger
 did with the event `esphome.screen_call` (`action`: list, dial, cancel, answer, decline, end, camera, mic; `to`, `video`, `key`).
 The add-on answers with the op `call` (`s`: out, ring, live, held, end) and the list with the op `contacts`, in parts of twelve
-rows so a house of thirty screens fits. Home Assistant gets one event per call: `esp_screens_call_started`, `_answered`,
-`_missed` and `_ended` (from, to, video, seconds, and `key`, the same in every event of one call).
+rows so a house of thirty screens fits. Home Assistant gets one event per moment of a call: `esp_screens_call_started`,
+`_answered`, `_missed`, `_declined` and `_ended` (from, to, video, seconds, and `key`, the same in every event of one call).
+A call that started always ends with exactly one of `_ended` (it was answered), `_missed` or `_declined`, so an automation
+that follows a screen (idle, ringing, in a call) never stays in a ring. `_missed` says `why`: `no_answer` (nobody
+answered in time), `cancelled` (the caller called it off while it rang) or `gone` (a screen went away while it rang).
 
 A screen always gets out of a call. ESP Screens answers the end or the decline of a call it does not hold (it started again in the
 middle of one) with that call's end, and a screen whose hang-up gets no answer within two and a half seconds ends the call itself.

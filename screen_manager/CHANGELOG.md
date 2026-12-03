@@ -1,3 +1,7 @@
+## Unreleased
+
+- **Every call between screens ends with an event in Home Assistant.** A call that was declined, called off while it rang, or rang on a screen that went away left no event behind, so an automation that follows a screen's calls could stay at "ringing". Home Assistant now gets `esp_screens_call_declined` for a declined call, and `esp_screens_call_missed` also for a call that was called off or lost while it rang, with `why` saying which (`no_answer`, `cancelled` or `gone`). An automation that sends a note for each missed call now also sends one when the caller hangs up before an answer, as the screen's own list already shows it as missed.
+
 ## 0.4.112 (firmware 0.71.0)
 
 - **A screen with a speaker no longer restarts when a sound starts.** A screen with a speaker could restart as a sound started to play, more often the more sounds it played: a tap sound, a ring, a chime, an alert's sound or a live camera's sound. On a Guition 7-inch with the tap sound and a camera with sound it came after 20 to 30 taps. ESPHome's speaker prepares its buffer as it starts, and the screen handed it the first piece of a sound at that very moment. The screen now waits until the speaker runs, a few hundredths of a second, before it hands it a sound.
