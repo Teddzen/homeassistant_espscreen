@@ -170,6 +170,21 @@ On the Guition panels the microphone clips from about half volume, and then the 
 The other screen's picture lies beside the keys, as on a doorbell, and nothing of LVGL's lies over it. Over the whole glass with the
 keys over it was tried and given up for now: docs/open-issues/call-picture-over-the-whole-glass.md.
 
+## The picture of oneself
+
+In a video call the screen shows its own camera small in the bottom left corner of the picture's room, so whoever speaks sees
+whether they are in the picture. It is a stream of the own camera (`live_view` "own:", the live tile of plugin API 0.22) in a
+room of its own: a sixth of the room's height in 16:9, about 230 x 130 on a 10-inch glass lying down, and the other's picture
+above it, about 5 % narrower there (10 % on a 7-inch); standing, it fits in what a 16:9 picture leaves free. The two rooms never overlap, as each stream
+writes the glass itself. Its frames come over no network and are not decoded; its pace is the governor's
+(`pressure::OWN_CAMERA`), so the other's picture goes first on a busy screen.
+
+It shows only in a live video call whose camera is on, and only where a plugin offers the camera's frames (Screen camera).
+The camera key takes it away and brings it back; a doorbell's ring that holds the call closes it with the view. A stream that
+fails is asked again in the next tick, three times at most in one view (`call::self_event`, which live_spots_lvgl.h asks
+first). Not measured yet: what it costs the other's pictures a second on a Guition 10.1, and whether the picture should be
+mirrored (it is not).
+
 ## Through a Raspberry Pi
 
 A D1001 and a Guition 10.1 in a video call in both directions, through a Home Assistant Yellow (three calls of 36 s, 2026-11-10): 8.3 to

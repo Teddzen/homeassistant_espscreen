@@ -389,6 +389,10 @@ inline void live_tick() {
     }
   }
   live_view::tick([](live_view::Handle handle, live_view::Event event) {
+#ifdef SD_MOD_CALL
+    // The picture of oneself in a video call (module_call, docs/CALLS.md): its own stream, beside the call's picture.
+    if (call::self_event(handle, event)) return;
+#endif
     if (camera_root && camera.stream.is(handle)) {
       if (event == live_view::Event::FIRST) {
         ESP_LOGI("camera", "live: first picture %u ms after the camera opened, internal RAM at least %d KB meanwhile",

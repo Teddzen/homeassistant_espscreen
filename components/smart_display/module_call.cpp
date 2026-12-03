@@ -77,6 +77,13 @@ std::string timer_said;
 constexpr uint32_t VOLUME_SHOWN_MS = 2000;
 uint32_t volume_shown_at = 0;
 live_view::Rect room{};
+// The picture of oneself (docs/CALLS.md, "The picture of oneself"): its room, the stream in it, the one closed and not
+// yet gone (its ENDED comes a tick later), and how often it failed in this view (a few times, then it rests).
+live_view::Rect self_room{};
+live_view::Handle self_handle = -1, self_ending = -1;
+uint8_t self_failures = 0;
+bool self_again = false;
+constexpr uint8_t SELF_TRIES = 3;
 
 uint32_t red() { return theme::ha::RED; }
 uint32_t green() { return theme::ha::GREEN; }
@@ -376,10 +383,45 @@ void echo_cb(lv_event_t *) {
   say("echo", "", cancelling);
   paint_keys();
 }
+// ---- The picture of oneself (docs/CALLS.md, "The picture of oneself") ----
+// This screen's own camera in a small room of its own beside the other's picture, as a live tile of the own camera
+// (live_view "own:", plugin API 0.22): no network and no decoder, its pace the governor's (pressure::OWN_CAMERA), so the
+// other's picture goes first. Only in a live video call whose camera is on, and only where a plugin offers the camera's
+// frames (Screen camera); while it shows, that plugin runs the camera and the core shows its dot.
+bool self_wanted() {
+  return stage == Stage::LIVE && with_video && !camera_off && !on_hold && !self_room.empty() && live_view::own_offered();
+}
+void self_close() {
+  if (self_handle < 0) return;
+  live_view::close(self_handle);  // returns once nothing of it writes the glass; its ENDED comes with the next tick
+  self_ending = self_handle;
+  self_handle = -1;
+}
+void self_open() {
+  self_again = false;
+  if (!self_wanted()) {
+    self_close();
+    return;
+  }
+  if (self_handle >= 0 || self_failures >= SELF_TRIES) return;
+  live_view::Look look;
+  look.tile = true;  // a card: rounded on the call's own ground, nothing over it
+  look.radius = ui::px(ui::large() ? 12 : 8);
+  look.ground = live_view::rgb565(theme::hex(theme::CAMERA_PAGE));
+  self_handle = live_view::open("own:", self_room, look);
+  if (self_handle < 0) {
+    ++self_failures;
+    ESP_LOGW(TAG, "no picture of oneself: no room or memory for another stream");
+  } else {
+    ESP_LOGI(TAG, "the picture of oneself, %dx%d at %d,%d", self_room.w, self_room.h, self_room.x, self_room.y);
+  }
+}
+
 void camera_cb(lv_event_t *) {
   camera_off = !camera_off;
   serve_says();
   say("camera", "", !camera_off);
+  self_open();  // the picture of oneself goes with the camera, and comes back with it
   paint_keys();
 }
 // The screen's own volume a step quieter or louder, while the call goes on: the timer says the new volume for a moment.
@@ -493,6 +535,7 @@ void open_live_view() {
 }
 
 void leave_call() {
+  self_close();
   restore_echo();
   serve_stop();
   talk_uplink::stop();
@@ -787,10 +830,27 @@ void build(lv_obj_t *root, const std::string &name) {
   const bool volume_small = volume && !volume_big && fits(base, smalls + 2);
   if (volume && !volume_big && !volume_small) ESP_LOGW(TAG, "no room for the volume keys on this glass");
   const int keys = base + (volume_big ? 2 : 0);
+  live_view::Rect self_was = self_room;
+  self_room = {};
   if (with_video) {
     // The other's picture in the room beside or above the keys (the doorbell's way, until the overlay of the next step).
     if (lying) room = {m.x, m.y, w - 3 * m.x - d, h - 2 * m.y};
     else room = {m.x, m.y, w - 2 * m.x, h - 3 * m.y - d};
+    // The picture of oneself in the room's bottom left corner, a sixth of its height in 16:9, and the other's picture
+    // above it: two rooms that never overlap, as two streams write the glass. On a 10-inch glass lying down that is
+    // about 230 x 130 and the other's picture about 5 % narrower; standing, it fits in what a 16:9 picture leaves free.
+    if (live_view::own_offered()) {
+      int sh = std::max(room.h / 6, 2 * ui::touch_min());
+      int sw = sh * 16 / 9;
+      if (sw > room.w / 2) {
+        sw = room.w / 2;
+        sh = sw * 9 / 16;
+      }
+      if (sh > 0 && room.h - sh - m.gap * 2 >= room.h / 2) {
+        self_room = {room.x, room.y + room.h - sh, sw, sh};
+        room.h -= sh + m.gap * 2;
+      }
+    }
     timer_label = lv_label_create(root);
     if (detail_font) lv_obj_set_style_text_font(timer_label, detail_font, 0);
     lv_obj_set_style_text_color(timer_label, theme::color(theme::CAMERA_NOTE), 0);
@@ -830,6 +890,10 @@ void build(lv_obj_t *root, const std::string &name) {
   small_key(volume_small, quieter_cb, QUIETER, nullptr, nullptr);
   small_key(can_switch, turns_cb, TURNS, &turns_key, &turns_glyph);
   small_key(can_cancel, echo_cb, ECHO, &echo_key, &echo_glyph);
+  // The picture of oneself: a stream in a room that moved goes, and a new one comes for the room as it is now.
+  if (self_handle >= 0 && !(self_room == self_was)) self_close();
+  self_failures = 0;
+  self_open();
   paint_keys();
   if (camera_spinner) lv_obj_add_flag(camera_spinner, LV_OBJ_FLAG_HIDDEN);
   tick(esphome::millis());
@@ -838,7 +902,27 @@ void build(lv_obj_t *root, const std::string &name) {
 void closing() {
   // A view that goes while the call stands (a doorbell's ring): the app's `held` says how; the voice stops with it.
   if (stage == Stage::LIVE) talk_uplink::stop();
+  self_close();
+  self_room = {};
   forget_view_parts();
+}
+
+bool self_event(live_view::Handle handle, live_view::Event event) {
+  if (handle < 0) return false;
+  if (handle == self_ending) {
+    if (event == live_view::Event::ENDED || event == live_view::Event::FAILED || event == live_view::Event::TURNED)
+      self_ending = -1;
+    return true;
+  }
+  if (handle != self_handle) return false;
+  // FAILED, TURNED and ENDED each mean the stream is gone: asked again in the next tick (never from inside live_view's
+  // own tick), a new stream for the glass as it is now, SELF_TRIES failures at most in this view.
+  if (event == live_view::Event::FAILED || event == live_view::Event::TURNED || event == live_view::Event::ENDED) {
+    if (event == live_view::Event::FAILED) ++self_failures;
+    self_handle = -1;
+    self_again = true;
+  }
+  return true;
 }
 
 void tick(uint32_t now) {
@@ -873,6 +957,8 @@ void tick(uint32_t now) {
     live_since = 0;
   }
   talk_uplink::state();  // reaps a talk that ended by itself
+  // The picture of oneself, asked again after its stream failed or the glass turned (self_event).
+  if (self_again) self_open();
   if (volume_shown_at && now - volume_shown_at >= VOLUME_SHOWN_MS) volume_shown_at = 0;
   if (stage == Stage::LIVE && timer_label && !volume_shown_at) {
     const std::string t = timer_text();

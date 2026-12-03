@@ -1,5 +1,7 @@
 ## Unreleased
 
+- **See yourself in a video call.** A video call between screens shows your own camera small in the bottom left corner, so you know whether you are in the picture. The other screen's picture moves up a little for it. The camera key takes it away together with your camera. It needs the Screen camera plugin, as the video does. New firmware.
+
 - **Quieter and Louder in a call.** A call between screens has two keys to turn the screen's volume down or up while it goes on, a tenth at a time. It is the screen's own volume, the same as under Extras and in Home Assistant, and the timer shows the new volume for a moment. On a 10-inch screen they stand beside the other keys, on a smaller one in the corner with the call's small keys. New firmware.
 
 - **Every call between screens ends with an event in Home Assistant.** A call that was declined, called off while it rang, or rang on a screen that went away left no event behind, so an automation that follows a screen's calls could stay at "ringing". Home Assistant now gets `esp_screens_call_declined` for a declined call, and `esp_screens_call_missed` also for a call that was called off or lost while it rang, with `why` saying which (`no_answer`, `cancelled` or `gone`). An automation that sends a note for each missed call now also sends one when the caller hangs up before an answer, as the screen's own list already shows it as missed.

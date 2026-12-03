@@ -73,6 +73,10 @@ const std::string &link();
 void sound_changed();
 void closing();
 void tick(uint32_t now);
+// The picture of oneself in a video call (docs/CALLS.md, "The picture of oneself"): a stream of this screen's own camera
+// ("own:") in a room of its own beside the other's picture. live_spots_lvgl.h hands each stream's event here first; true
+// when it was this picture's.
+bool self_event(live_view::Handle handle, live_view::Event event);
 }  // namespace call
 }  // namespace runtime_tiles
 #endif
