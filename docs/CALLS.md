@@ -153,6 +153,18 @@ call to the screen is refused at once: nothing rings or lights up there, the cal
 disturbed, and the list of screens shows it. ESP Screens reads the switch from Home Assistant (`calls.quiet`). The doorbell is not a
 call and still rings. As a switch it takes an automation: on at night, off in the morning.
 
+## The volume in a call
+
+Two keys in the call, Quieter and Louder (`mdi:volume-minus`, `mdi:volume-plus`), move this screen's own volume a tenth
+at a time, between 5 % and 100 % (`volume_lift::stepped`). It is the media player's volume, the same as under Extras and
+in Home Assistant, so the screen keeps it and Home Assistant shows it; the other screen keeps its own. For two seconds
+after a press the timer shows the new volume ("40 %"). They stand beside the speaker's key where the keys still fit
+with them (the 10-inch boards); on a smaller glass they are two more small keys in the corner, and on a glass too small
+for either none. A board without a media player has none (`call::volume_step` unbound).
+
+On the Guition panels the microphone clips from about half volume, and then the echo canceller takes little away
+(docs/P4_AUDIO.md): a call that whistles is quieter by a press or two.
+
 ## The picture in a call
 
 The other screen's picture lies beside the keys, as on a doorbell, and nothing of LVGL's lies over it. Over the whole glass with the

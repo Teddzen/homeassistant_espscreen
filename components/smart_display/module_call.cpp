@@ -34,6 +34,7 @@ std::function<bool()> switch_on;
 std::function<void(bool)> echo_cancel;
 std::function<bool()> echo_cancel_is;
 std::function<void(int)> echo_level;
+std::function<float(int)> volume_step;
 float ring_top = 1.0f;
 
 namespace {
@@ -41,6 +42,8 @@ const char *const TAG = "call";
 const char *const PHONE = "\U000F03F2", *const HANGUP = "\U000F03F5", *const VIDEO = "\U000F0567", *const VIDEO_OFF = "\U000F0568";
 const char *const MIC = "\U000F036C", *const MIC_OFF = "\U000F036D", *const SPEAKER = "\U000F057E", *const SILENT = "\U000F0581";
 const char *const CLOSE = "\U000F0156", *const MISSED = "\U000F03FA";
+// The screen's volume a step down and up (volume-minus, volume-plus: glyphs of every board's icon fonts).
+const char *const QUIETER = "\U000F075E", *const LOUDER = "\U000F075D";
 // The call's two choices (docs/CALLS.md, "Echo"): voice switching, one speaks at a time, and echo cancelling.
 const char *const TURNS = "\U000F05CB", *const TURNS_OFF = "\U000F0ED4", *const ECHO = "\U000F07C5", *const ECHO_OFF = "\U000F0A45";
 const char *const FAKE_CAMERA = "camera.tessera_call";
@@ -70,6 +73,9 @@ lv_obj_t *card = nullptr, *list = nullptr;
 lv_obj_t *timer_label = nullptr, *mic_key = nullptr, *mic_glyph = nullptr, *speaker_key = nullptr, *speaker_glyph = nullptr,
          *camera_key_obj = nullptr, *camera_glyph = nullptr, *turns_key = nullptr, *turns_glyph = nullptr, *echo_key = nullptr, *echo_glyph = nullptr;
 std::string timer_said;
+// After Quieter or Louder the timer shows the volume for a moment ("40 %"), then the time again.
+constexpr uint32_t VOLUME_SHOWN_MS = 2000;
+uint32_t volume_shown_at = 0;
 live_view::Rect room{};
 
 uint32_t red() { return theme::ha::RED; }
@@ -376,11 +382,27 @@ void camera_cb(lv_event_t *) {
   say("camera", "", !camera_off);
   paint_keys();
 }
+// The screen's own volume a step quieter or louder, while the call goes on: the timer says the new volume for a moment.
+// Only this screen's speaker: the other screen keeps its own.
+void volume_by(int direction) {
+  if (!volume_step) return;
+  const float now = volume_step(direction);
+  ESP_LOGI(TAG, "volume %s, now %.2f", direction > 0 ? "up" : "down", now);
+  if (!timer_label || !(now >= 0.0f)) return;
+  char out[8];
+  std::snprintf(out, sizeof out, "%d %%", static_cast<int>(std::lround(now * 100.0f)));
+  timer_said = out;
+  lv_label_set_text(timer_label, out);
+  volume_shown_at = esphome::millis() | 1;
+}
+void quieter_cb(lv_event_t *) { volume_by(-1); }
+void louder_cb(lv_event_t *) { volume_by(+1); }
 
 // Where the keys of a call go: one column beside the picture on glass lying down, a row under it on glass that stands.
 struct KeySpots { int x, y, dx, dy; };
 
-void lay_keys(lv_obj_t *root, const KeySpots &at, int d) {
+// `volume`: Quieter and Louder stand among the keys, beside the speaker's; otherwise they are small keys in the corner.
+void lay_keys(lv_obj_t *root, const KeySpots &at, int d, bool volume) {
   int i = 0;
   const auto place = [&](lv_event_cb_t cb, const char *glyph, uint32_t fill, lv_obj_t **glyph_out) {
     auto *k = round_key(root, at.x + i * at.dx, at.y + i * at.dy, d, fill, glyph, cb, glyph_out);
@@ -389,6 +411,12 @@ void lay_keys(lv_obj_t *root, const KeySpots &at, int d) {
   };
   mic_key = place(mic_cb, MIC, on_off(false), &mic_glyph);
   speaker_key = place(speaker_cb, SPEAKER, on_off(false), &speaker_glyph);
+  if (volume) {
+    // Louder above Quieter in a column, Quieter on the left in a row.
+    const bool column = at.dy > 0;
+    place(column ? louder_cb : quieter_cb, column ? LOUDER : QUIETER, on_off(false), nullptr);
+    place(column ? quieter_cb : louder_cb, column ? QUIETER : LOUDER, on_off(false), nullptr);
+  }
   camera_key_obj = camera_glyph = nullptr;
   if (with_video) camera_key_obj = place(camera_cb, VIDEO, on_off(false), &camera_glyph);
   place(hang_up_cb, HANGUP, red(), nullptr);
@@ -404,6 +432,7 @@ std::string timer_text() {
 
 void forget_view_parts() {
   timer_label = mic_key = mic_glyph = speaker_key = speaker_glyph = camera_key_obj = camera_glyph = turns_key = turns_glyph = echo_key = echo_glyph = nullptr;
+  volume_shown_at = 0;
   room = {};
 }
 
@@ -742,7 +771,22 @@ void build(lv_obj_t *root, const std::string &name) {
   const auto m = detail_bar::metrics();
   const int w = overlay_card::screen_width(), h = overlay_card::screen_height(), d = key_d();
   const bool lying = w * 10 > h * 12;
-  const int keys = with_video ? 4 : 3, gap = m.gap * 2;
+  const int gap = m.gap * 2, s = ui::touch_min(), between = m.gap;
+  const int line = detail_font ? lv_font_get_line_height(detail_font) : 20;
+  // Quieter and Louder stand among the keys where the column or the row still fits with them: in the column beside the
+  // picture, under the timer and the call's small keys; in a row, across the glass. Otherwise they are small keys too.
+  const int smalls = (can_switch ? 1 : 0) + (can_cancel ? 1 : 0), base = with_video ? 4 : 3;
+  const auto fits = [&](int n, int small_keys) {
+    const int length = n * d + (n - 1) * gap;
+    if (with_video && lying) return length <= h - 2 * m.y - line - between - small_keys * (s + between);
+    return length <= w - 2 * m.x;
+  };
+  const bool volume = static_cast<bool>(volume_step);
+  const bool volume_big = volume && fits(base + 2, smalls);
+  // A glass too small for them either way shows none, rather than keys over keys.
+  const bool volume_small = volume && !volume_big && fits(base, smalls + 2);
+  if (volume && !volume_big && !volume_small) ESP_LOGW(TAG, "no room for the volume keys on this glass");
+  const int keys = base + (volume_big ? 2 : 0);
   if (with_video) {
     // The other's picture in the room beside or above the keys (the doorbell's way, until the overlay of the next step).
     if (lying) room = {m.x, m.y, w - 3 * m.x - d, h - 2 * m.y};
@@ -753,7 +797,7 @@ void build(lv_obj_t *root, const std::string &name) {
     lv_label_set_text(timer_label, "0:00");
     KeySpots at = lying ? KeySpots{w - m.x - d, h - m.y - keys * d - (keys - 1) * gap, 0, d + gap}
                         : KeySpots{(w - keys * d - (keys - 1) * gap) / 2, h - m.y - d, d + gap, 0};
-    lay_keys(root, at, d);
+    lay_keys(root, at, d, volume_big);
     if (lying) lv_obj_set_pos(timer_label, w - m.x - d, m.y);
     else lv_obj_set_pos(timer_label, m.x, h - m.y - d - ui::px(4));
   } else {
@@ -766,23 +810,26 @@ void build(lv_obj_t *root, const std::string &name) {
     text(root, name, big, theme::hex(theme::CAMERA_INK), y);
     timer_label = text(root, "0:00", detail_font, theme::hex(theme::CAMERA_NOTE), y + (big ? lv_font_get_line_height(big) : 28) + ui::px(4));
     const KeySpots at{(w - keys * d - (keys - 1) * gap) / 2, h - 2 * m.y - d, d + gap, 0};
-    lay_keys(root, at, d);
+    lay_keys(root, at, d, volume_big);
   }
   // The call's two choices: small keys in the top corner on the keys' side, away from the keys a call is run with. On a
   // lying glass with a picture they stand under the timer, in the keys' column; elsewhere side by side at the top right.
-  const int s = ui::touch_min(), between = m.gap;
+  // Quieter and Louder join them there when the keys had no room for them.
   const bool column = with_video && lying;
   int at = 0;
-  const auto small_key = [&](bool there, lv_event_cb_t cb, lv_obj_t **key, lv_obj_t **glyph) {
+  const auto small_key = [&](bool there, lv_event_cb_t cb, const char *glyph_text, lv_obj_t **key, lv_obj_t **glyph) {
     if (!there) return;
-    const int line = detail_font ? lv_font_get_line_height(detail_font) : 20;
     const int x = column ? w - m.x - d + (d - s) / 2 : w - m.x - s - at * (s + between);
     const int y = column ? m.y + line + between + at * (s + between) : m.y;
-    *key = round_key(root, x, y, s, theme::hex(theme::CAMERA_TRACK), TURNS, cb, glyph);
+    auto *made = round_key(root, x, y, s, theme::hex(theme::CAMERA_TRACK), glyph_text, cb, glyph);
+    if (key) *key = made;
     ++at;
   };
-  small_key(can_switch, turns_cb, &turns_key, &turns_glyph);
-  small_key(can_cancel, echo_cb, &echo_key, &echo_glyph);
+  // Louder first: the top of a column, the right end of a row.
+  small_key(volume_small, louder_cb, LOUDER, nullptr, nullptr);
+  small_key(volume_small, quieter_cb, QUIETER, nullptr, nullptr);
+  small_key(can_switch, turns_cb, TURNS, &turns_key, &turns_glyph);
+  small_key(can_cancel, echo_cb, ECHO, &echo_key, &echo_glyph);
   paint_keys();
   if (camera_spinner) lv_obj_add_flag(camera_spinner, LV_OBJ_FLAG_HIDDEN);
   tick(esphome::millis());
@@ -826,7 +873,8 @@ void tick(uint32_t now) {
     live_since = 0;
   }
   talk_uplink::state();  // reaps a talk that ended by itself
-  if (stage == Stage::LIVE && timer_label) {
+  if (volume_shown_at && now - volume_shown_at >= VOLUME_SHOWN_MS) volume_shown_at = 0;
+  if (stage == Stage::LIVE && timer_label && !volume_shown_at) {
     const std::string t = timer_text();
     if (t != timer_said) { timer_said = t; lv_label_set_text(timer_label, t.c_str()); }
   }

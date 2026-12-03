@@ -57,6 +57,13 @@ substitutions:
     runtime_tiles::call_audio(id(ts_speaker), []() { return id(ts_call_ringtone).state; },
                               []() { return id(ts_call_voice_switching).state; },
                               ${ ((AUDIO_VOLUME_DB_HIGH | float) - (AUDIO_DAC_DB_AT_0 | float)) / ((AUDIO_DAC_DB_AT_1 | float) - (AUDIO_DAC_DB_AT_0 | float)) }f);
+    // A call's keys Quieter and Louder (docs/CALLS.md, "The volume in a call"): the media player's volume a tenth at a
+    // time, the same volume as under Extras and in Home Assistant (volume_lift::stepped).
+    runtime_tiles::call_volume([](int direction) -> float {
+      const float now = id(ts_media_player).volume, next = volume_lift::stepped(now, direction);
+      if (std::fabs(next - now) > 0.001f) id(ts_media_player).make_call().set_volume(next).perform();
+      return next;
+    });
     if (!${AUDIO_HALF_DUPLEX}) {
       id(ts_speaker_out)->set_audio_stream_info(audio::AudioStreamInfo(16, 1, ${AUDIO_SAMPLE_RATE}));
       id(ts_speaker_out)->start();

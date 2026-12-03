@@ -95,6 +95,16 @@ int main() {
     assert(near(volume_lift::on_dac(0.0f), 0.2f) && near(volume_lift::on_dac(1.0f), 0.8f));
     assert(near(volume_lift::on_dac(0.5f), 0.5f) && near(volume_lift::on_dac(2.0f), 0.8f));
   }
+  {  // A call's keys Quieter and Louder: a tenth a press, snapped to the tenths, between 5 % and 100 %.
+    using volume_lift::stepped;
+    assert(near(stepped(0.5f, +1), 0.6f) && near(stepped(0.5f, -1), 0.4f));
+    assert(near(stepped(0.45f, +1), 0.5f) && near(stepped(0.45f, -1), 0.4f));
+    assert(near(stepped(0.6f, +1), 0.7f) && near(stepped(0.7f, -1), 0.6f));  // a tenth that is not quite exact in float
+    assert(near(stepped(1.0f, +1), 1.0f) && near(stepped(0.95f, +1), 1.0f));
+    assert(near(stepped(0.1f, -1), 0.05f) && near(stepped(0.05f, -1), 0.05f) && near(stepped(0.0f, -1), 0.05f));
+    assert(near(stepped(0.05f, +1), 0.1f) && near(stepped(0.0f, +1), 0.1f));
+    assert(near(stepped(0.3f, 0), 0.3f));
+  }
   std::puts("volume_lift: ok");
   return 0;
 }

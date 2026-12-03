@@ -178,6 +178,15 @@ template<class Speaker> inline void call_audio(Speaker *speaker, std::function<b
   (void) speaker; (void) ring_on; (void) switch_on; (void) ring_top;
 #endif
 }
+// A board with a media player hands a call its volume, a step at a time (features/audio-player.yaml): the call's keys
+// Quieter and Louder.
+inline void call_volume(std::function<float(int)> step) {
+#ifdef SD_MOD_CALL
+  call::volume_step = std::move(step);
+#else
+  (void) step;
+#endif
+}
 // A board with an echo canceller hands it to a call (parts/es7210/aec.yaml): to work or to rest, and what its switch says.
 inline void call_echo_cancel(std::function<void(bool)> set, std::function<bool()> is, std::function<void(int)> level) {
 #ifdef SD_MOD_CALL

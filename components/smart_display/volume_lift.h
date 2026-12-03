@@ -109,4 +109,15 @@ inline float &low() { static float v = 0.0f; return v; }
 inline float &high() { static float v = 1.0f; return v; }
 inline float on_dac(float volume) { return low() + std::fmin(std::fmax(volume, 0.0f), 1.0f) * (high() - low()); }
 
+// The screen's own volume a step quieter (`direction` -1) or louder (+1), as a call's keys move it (module_call): a tenth
+// of the media player's 0 to 1, snapped to the tenths so 0.45 goes to 0.5 or 0.4, never under `lowest` (a call's speaker
+// key is its mute) and never over 1.
+inline float stepped(float volume, int direction, float lowest = 0.05f) {
+  const float tenths = volume * 10.0f;
+  float next = tenths;
+  if (direction > 0) next = std::floor(tenths + 0.001f) + 1.0f;
+  if (direction < 0) next = std::ceil(tenths - 0.001f) - 1.0f;
+  return std::fmin(1.0f, std::fmax(lowest, next / 10.0f));
+}
+
 }  // namespace volume_lift

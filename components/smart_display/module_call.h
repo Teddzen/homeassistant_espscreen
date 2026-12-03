@@ -38,6 +38,10 @@ extern std::function<bool()> echo_cancel_is;
 // How hard the canceller presses down what is left (0 normal, 1 aggressive, 2 very aggressive), for the bench alone
 // (the op call_bench's `nl`): a measurement compares the levels in one call.
 extern std::function<void(int)> echo_level;
+// The screen's own volume a step quieter (-1) or louder (+1), for the call's keys of the same names: the media player's
+// volume, as the volume under Extras moves it, so Home Assistant sees it and the screen keeps it. Returns the volume now,
+// 0 to 1. Unbound (a board without a media player), a call shows no such keys.
+extern std::function<float(int)> volume_step;
 
 // `voice_switch` and `echo`: the call's voice switching and echo cancelling (1 or 0), -1 where the message does not say
 // (no key then: echo cancelling in a call of two screens without a canceller). The state `set` brings only these two.
