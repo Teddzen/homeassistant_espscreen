@@ -228,6 +228,7 @@ inline const lv_font_t *big_icon_font = nullptr;
 // Page shown by the navigation bar and the swipe (the profile's tile_page), remembered by show_page.
 inline int *shown_page = nullptr;
 inline void go_to_page(int page, bool remember = true);
+inline int asked_page(const page_protocol::Ask &ask);
 inline void go_back();
 inline const lv_font_t *watch_value_font = nullptr, *watch_icon_font = nullptr;
 // Big digits for the clock card; the board profile sets it with the local time source.

@@ -32,6 +32,11 @@ packages:
   audio: !include ../hardware/guition-p4-audio.yaml
   # The BOOT key, GPIO35, as the standby key: a press puts the screen in standby or wakes it.
   standby_key: !include ../features/standby-key.yaml
+  # The battery in the top bar (docs/BATTERY.md): its voltage on GPIO52 through 68k/100k, as the board's schematic draws
+  # it. The charger (a plain IP5306) tells the chip nothing, so there is no charging mark, and on USB power the pin sees
+  # the charger's voltage: the level then reads high.
+  battery_voltage: !include ../features/battery-voltage.yaml
+  battery_adc: !include ../features/battery-adc.yaml
 
 substitutions:
   # The key of this board file; the firmware reports it so ESP Screens knows what board a screen is.
@@ -41,6 +46,11 @@ substitutions:
   CHIP_REVISION: "301"
   DEVICE_NAME: "jc8012p4a1v3-new"
   DEVICE_FRIENDLY_NAME: "My Guition 10 V3"
+  BATTERY_PIN: GPIO52
+  BATTERY_DIVIDER: "1.68"
+  # A lithium cell stays near 3.7 V for most of its charge: a common discharge curve in straight pieces, not measured on
+  # this board's own cell.
+  BATTERY_LEVEL_FORMULA: "(v >= 4.0f ? 80 + (v - 4.0f) * 100 : v >= 3.85f ? 60 + (v - 3.85f) * 133 : v >= 3.75f ? 40 + (v - 3.75f) * 200 : v >= 3.68f ? 20 + (v - 3.68f) * 286 : v >= 3.6f ? 10 + (v - 3.6f) * 125 : (v - 3.4f) * 50)"
   STANDBY_KEY_PIN: GPIO35                        # the standby key (features/standby-key.yaml)
 
   # The glass: the panel's own pixels, which the display block below always drives; LVGL turns the picture and the

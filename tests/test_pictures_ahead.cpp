@@ -118,6 +118,40 @@ int main() {
     for (uint32_t t = 1000; t < 31000; t += 250) s.round(t);
     assert(s.downloads == 2 && s.asked == 2 && s.let_go == 0 && s.store.entry("cover") && s.store.entry("map"));
   }
+  // Fork: the three wall display pages on a P4 board (a page of three pictures on the glass, two whole pages ahead).
+  {
+    const size_t budget = picture_store::budget_for(32u << 20);
+    assert(picture_store::cap_for(budget).bytes >= picture_store::bytes_of(1252, 706));
+    Screen s(budget);
+    s.size["glass"] = {1252, 562};
+    s.size["heating"] = {1252, 706};
+    s.size["power"] = {1252, 706};
+    for (uint32_t t = 1000; t < 31000; t += 250) s.round(t);
+    assert(s.downloads == 3 && s.let_go == 0 && s.store.entry("heating") && s.store.entry("power"));
+  }
+  // Fork: a camera that is gone is tried twice ahead, not every second; on the glass it is tried as ever.
+  {
+    Loader loader;
+    int loads = 0;
+    loader.load = [&](Slot, const std::string &, const std::string &) { ++loads; };
+    loader.room_ahead = [](size_t, size_t) { return true; };
+    bool glass = false;
+    auto round = [&](uint32_t now) {
+      loader.begin();
+      Want w;
+      w.key = "cam"; w.tag = "tile|cam"; w.slot = Slot::LIVE; w.bytes = 1000;
+      w.rank = glass ? Rank::PAGE : Rank::AHEAD; w.every = glass ? 15000 : 0; w.tries = glass ? 0 : 2;
+      w.ask = [&loader, now] { loader.answer("tile|cam", "http://app/cam", now); };
+      loader.want({Kind::TILE, 0}, std::move(w));
+      loader.end(now, true);
+      loader.loaded(Slot::LIVE, false, now);
+    };
+    for (uint32_t t = 1000; t < 301000; t += 250) round(t);
+    assert(loads == 2);
+    glass = true;
+    for (uint32_t t = 301000; t < 361000; t += 250) round(t);
+    assert(loads > 2);
+  }
   // The room taken meanwhile: a picture that arrives for a page out of sight when it no longer fits is not kept.
   {
     Screen s(1000 * KB);

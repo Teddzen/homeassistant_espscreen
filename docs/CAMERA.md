@@ -165,7 +165,7 @@ seconds works there, but the larger the picture and the slower the Wi-Fi, the lo
 From app 0.4.13 with firmware 0.9.0 no picture is larger than 1024 pixels either way or 1.25 MB once the
 screen has decoded it, on a board with 8 MB of PSRAM. Since firmware 0.52.0 that cap holds for each tile's picture
 alone, and a board with more memory takes larger pictures: one picture may be a third of its picture store, up to
-2048 pixels a side (`picture_store::cap_for`). The P4 boards with 32 MB keep 6 MB of pictures, so 2 MB a picture: the
+2048 pixels a side (`picture_store::cap_for`). The P4 boards with 32 MB keep 8 MB of pictures (fork), so 2 MB a picture: the
 10-inch glass gets a camera over its whole page, its full view, a map and the screensaver at its own 1280 x 800. The
 screen says so with `cap` (the bytes) when it asks for a picture of the whole glass, and the app honours up to 4 MB
 (`picture_question.cap_of`); an older app keeps the common cap. A picture that is still smaller than its place sits in

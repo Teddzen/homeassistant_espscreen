@@ -40,20 +40,26 @@ constexpr size_t ENTRIES = 48;
 constexpr int MAX_SIDE = 1024;
 constexpr size_t MAX_BYTES = 1024 * 640 * 2;
 // A board whose store has the room takes larger pictures (GitHub #183): one picture may be a third of the store's
-// budget, at most LARGE_SIDE either way. The 32 MB of the P4 boards keep 6 MB, so one picture of 2 MB: the 10-inch
+// budget, at most LARGE_SIDE either way. The 32 MB of the P4 boards keep 8 MB (fork; 6 MB upstream), one picture of 2 MB: the 10-inch
 // glass's 1280x800 at its own pixels, for a camera over the whole page, the full view and the screensaver. A board with
 // 8 MB keeps the cap above. ESP Screen Manager honours the same side (picture_question.LARGE_SIDE).
 constexpr int LARGE_SIDE = 2048;
 // The store's whole budget on a board with that much PSRAM: a fifth of it, at most 6 MB (about 1.2 MB of a board's
-// 8 MB heap of 6, 6 MB of a P4 board's 32). The one place this is written: the store asks it.
-constexpr size_t budget_for(size_t psram_total) { return psram_total / 5 < (6u << 20) ? psram_total / 5 : (6u << 20); }
+// 8 MB heap of 6). The one place this is written: the store asks it.
+// Fork: 8 MB on a board with 24 MB or more, so the pictures of three whole pages of the 10-inch glass (2 x 1.8 MB and
+// 1.4 MB) stay under the three quarters that a picture fetched ahead may fill. One picture stays at 2 MB (cap_for).
+constexpr size_t LARGE_BUDGET = 8u << 20, LARGE_PICTURE = 2u << 20;
+constexpr size_t budget_for(size_t psram_total) {
+  if (psram_total >= (24u << 20)) return LARGE_BUDGET;
+  return psram_total / 5 < (6u << 20) ? psram_total / 5 : (6u << 20);
+}
 struct Cap {
   int side = MAX_SIDE;
   size_t bytes = MAX_BYTES;
 };
 inline Cap cap_for(size_t budget) {
   Cap cap;
-  if (budget / 3 > MAX_BYTES) { cap.side = LARGE_SIDE; cap.bytes = budget / 3; }
+  if (budget / 3 > MAX_BYTES) { cap.side = LARGE_SIDE; cap.bytes = budget / 3 < LARGE_PICTURE ? budget / 3 : LARGE_PICTURE; }
   // Never more than the store can keep at all (a board whose PSRAM gives a store under MAX_BYTES): a picture over its
   // budget could only be drawn from its download, outside every budget.
   else if (budget > 0 && budget < cap.bytes) cap.bytes = budget;

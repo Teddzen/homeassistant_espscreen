@@ -99,6 +99,25 @@ inline Ask ask(std::string text) {
   return out;
 }
 
+// Whether `action` is the show_page action of the screen named `node` (fork): Home Assistant writes the node's name with
+// underscores (esphome.wall_screen_show_page for wall-screen).
+inline bool own_show_page(const std::string &action, std::string node) {
+  for (char &c : node) if (c == '-') c = '_';
+  return !node.empty() && action == "esphome." + node + "_show_page";
+}
+
+// The `page` of such an action: text as it is, or a number, which the app sends as the template {{ "2" | from_json }}.
+inline std::string page_value(const std::vector<std::pair<std::string, std::string>> &data,
+                              const std::vector<std::pair<std::string, std::string>> &templates) {
+  for (const auto &pair : data) if (pair.first == "page") return pair.second;
+  for (const auto &pair : templates) {
+    if (pair.first != "page") continue;
+    const size_t from = pair.second.find('"'), to = pair.second.find('"', from == std::string::npos ? from : from + 1);
+    if (to != std::string::npos) return pair.second.substr(from + 1, to - from - 1);
+  }
+  return {};
+}
+
 struct Page {
   uint64_t id = 0;
   // Empty means the explicitly selected screen-title source. Custom titles are nonempty.
