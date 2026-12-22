@@ -161,6 +161,13 @@ int main() {
   assert(transfer.begin(2, 1, 0) == Begin::replace);
   transfer.accepted(UINT32_MAX, 3);
   assert(transfer.packet(43, 1, 4) == Packet::reject); // Wrap requires a fresh lease.
+  // Fork: only this screen's own show_page is handled on the screen itself.
+  assert(own_show_page("esphome.wall_screen_show_page", "wall-screen"));
+  assert(!own_show_page("esphome.other_screen_show_page", "wall-screen"));
+  assert(!own_show_page("script.show_page", "wall-screen") && !own_show_page("esphome.__show_page", ""));
+  assert(ask(page_value({{"page", "a0000000000000b1"}}, {})).by_id);
+  assert(ask(page_value({}, {{"page", "{{ \"2\" | from_json }}"}})).number == 2);
+  assert(!ask(page_value({}, {{"page", "{{ broken"}})).asked && !ask(page_value({}, {})).asked);
   static_assert(sizeof(Transfer) <= 64, "The transport guard must remain bounded");
   std::cout << "Page navigation, 64-bit IDs and interrupted transfers passed; guard "
             << sizeof(Transfer) << " B, page " << sizeof(Page) << " B on this host.\n";

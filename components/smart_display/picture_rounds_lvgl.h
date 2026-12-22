@@ -252,14 +252,17 @@ inline void tile_picture_want(Widgets &w, bool glass) {
     if (picture_of(key) && !draws(w.picture, picture_of(key))) refresh_tile(w.index, redraw_log::TileWhy::picture);
   }
   // A page out of sight has what does not change by itself fetched ahead; its cameras load when it comes back, showing
-  // their last picture meanwhile.
-  if (!glass && a.every) return;
+  // their last picture meanwhile. One that never had a picture is fetched ahead once (fork), so the first turn to its
+  // page shows a picture too.
+  if (!glass && a.every && picture_of(key)) return;
   picture_loader::Want want;
   want.key = key;
   want.tag = tile_picture::tag(a.index);
   want.slot = picture_loader::Slot::LIVE;
   want.rank = glass ? picture_loader::Rank::PAGE : picture_loader::Rank::AHEAD;
   want.every = glass ? picture_pace(a.every) : 0;
+  // Ahead, a picture that refreshes gets two tries: without its pace a camera that is gone would be tried every second.
+  if (!glass && a.every) want.tries = 2;
   want.bytes = picture_store::bytes_of(a.frame.w, a.frame.h);
   want.drawn = a.drawn;
   want.ask = [a] { tile_picture_request(a); };

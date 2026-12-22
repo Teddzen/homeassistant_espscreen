@@ -23,6 +23,15 @@ inline void hold_card(size_t index) {
   }
   show_detail(index);
 }
+// An action that is this screen's own show_page (esphome.<node>_show_page) turns the page here, as a Go to page tile
+// does (fork): at once, and without the tile's entity_id, which Home Assistant refuses there.
+inline bool open_own_page(const Tile &tile) {
+  const auto &x = tile.extra();
+  if (!page_protocol::own_show_page(x.action, esphome::App.get_name().str())) return false;
+  const int page = asked_page(page_protocol::ask(page_protocol::page_value(x.action_data, x.action_templates)));
+  if (page > 0) go_to_page(page - 1);
+  return true;
+}
 inline void event(lv_event_t *event) {
   auto &w = *static_cast<Widgets *>(lv_event_get_user_data(event));
   // Only the card on the glass at this index answers (a kept card never gets a finger; kept_pages.h).
@@ -106,7 +115,12 @@ inline void event(lv_event_t *event) {
   }
   // Scenes/scripts often have timestamps or 'off'; unavailable devices never act.
   if (!tile.available() || tile.waiting(esphome::millis()) || tile.tap=="none") return;
-  // A camera or an image entity opens full screen on a board that draws images (firmware 0.2.57+).
+  // A camera or an image entity opens full screen on a board that draws images (firmware 0.2.57+), unless its tap has an
+  // action of its own (fork): held, it still opens full screen.
+  if((d=="camera" || d=="image") && code==LV_EVENT_SHORT_CLICKED && tile.tap=="action" && !tile.extra().action.empty()){
+    if(!open_own_page(tile))perform(tile);
+    return;
+  }
   if(d=="camera" || d=="image"){if(camera_supported())camera_open(tile.entity,tile.name);return;}
   // A map opens full screen as a camera does (firmware 0.21.0+): the app draws it as large as the board takes a camera,
   // from this tile's own choices (its index), in the screen's look.

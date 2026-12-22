@@ -20,7 +20,7 @@ inline bool pictures_kept() {
   if (!pictures.release) {
 #ifdef USE_ESP32
     // A fifth of the PSRAM, at most 6 MB: about 1.2 MB on a board with 8 MB (the 4-inch Guition reports 6 MB of PSRAM
-    // heap), where a page of four tall covers is 384 KB; 6 MB on the 32 MB of the P4 boards, whose 10-inch glass shows a
+    // heap), where a page of four tall covers is 384 KB; 8 MB (fork) on the 32 MB of the P4 boards, whose 10-inch glass shows a
     // page of five 2x2 cameras of about 300 KB each and keeps more pages. Pictures on a card are never let go for the
     // budget; it says how much is kept beside them.
     const size_t psram = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
